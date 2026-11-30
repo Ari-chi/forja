@@ -590,6 +590,7 @@ function vToday(){
  if(r.pause)return h+`<div class="card c"><div style="font-size:40px">🤒</div><b>Día en pausa</b><p class="sm mut">No perdés vida ni la racha. Descansá. Si sigue varios días, consultá.</p><button class="btn" data-a="pause" data-k="${k}">Quitar pausa</button></div>`;
  const pct=sc.ratio,won=pct>=.7;
  h+=`<div class="card ${won?"good":""}"><div class="row"><div style="width:120px">${ring(pct,sc.done+"/"+sc.ms.length,"misiones",won?"#16a567":"#f26a0a")}</div><div class="grow c"><div style="font-size:34px">${pct===1?"⭐":won?"🎉":"💪"}</div><b>${pct===1?"¡DÍA PERFECTO!":won?"¡DÍA GANADO!":"Llená el círculo para ganar el día"}</b><p class="sm">🔥 ${g.streak} · ❤️ ${g.hp}</p></div></div></div>`;
+ if(k===t)h+=recoverCard();
  if(boxPending(k))h+=`<button class="btn gift full big pulse" data-a="box" data-k="${k}">📦 Abrir caja sorpresa</button>`;
  if(g.revenge&&!won)h+=`<div class="card revenge"><b>⚔️ Revancha: ganá un día y recuperás el doble</b></div>`;
  if(g.chests>0)h+=`<button class="btn pri full big pulse" data-a="chest">🎁 ¡Abrí tu cofre! (${g.chests})</button>`;
@@ -597,6 +598,7 @@ function vToday(){
  h+=`<p class="c sm"><b style="color:#0d6e43">✓ Lo hice</b> &nbsp;·&nbsp; <b style="color:#b5203a">✕ No lo hice</b></p>`;
  h+=sc.ms.map(m=>{const v=r.m[m.id],s=v?.s;return `<div class="mis ${s==="y"?"done":s==="n"?"miss":""}"><div class="ico">${m.e}</div><div class="grow"><div class="tt">${misName(m,p)}</div>
  ${s==="n"?`<div class="xs">${esc(v.why||"")} · −${m.dm} ❤️</div>`:`<button class="q" data-a="info" data-k="${k}" data-id="${m.id}">❓ Qué es</button> <span class="xs" style="color:var(--acc2)">+${m.xp} ⭐</span>`}
+ ${m.id==="gym"&&s==="y"&&v.rec?`<div class="xs"><b>🔁 Recuperado el ${nice(v.rec)}</b></div>`:""}
  ${m.meal?`<div class="mealline">${esc(menu[m.meal]||"")}</div><button class="btn sml" data-a="seemeal" data-k="${k}" data-slot="${m.meal}">👀 Ver qué comer</button>`:""}
  ${m.id==="gym"&&k===t&&s!=="y"?`<div><button class="btn sml pri" data-a="train">▶️ Empezar</button></div>`:""}</div>
  <button class="round y ${s==="y"?"on":""}" data-a="mis" data-k="${k}" data-id="${m.id}" data-v="y" aria-label="Lo hice">✓</button><button class="round n ${s==="n"?"on":""}" data-a="miss" data-k="${k}" data-id="${m.id}" aria-label="No lo hice">✕</button></div>`}).join("");
@@ -612,17 +614,27 @@ function vToday(){
 }
 
 /* ============ RUTINA ============ */
-function routineWid(p){const log=S.logs[today()];return selW&&p.ph.seq.includes(selW)?selW:(log?.wid&&p.ph.seq.includes(log.wid)?log.wid:p.wid||p.ph.seq[0])}
+/* días que de verdad entrenó: el día recuperado no cuenta, cuenta el día en que lo hizo */
+const trainedOn=d=>!!S.logs[d]?.done||(S.days[d]?.m.gym?.s==="y"&&!S.days[d].m.gym.rec);
+function pendingGym(){const t=today();if(!S.prof||t<S.prof.start||t>addD(S.prof.start,181)||planFor(t).wid||S.days[t]?.pause||S.logs[t]?.done)return[];
+ const st=addD(S.prof.start,(weekOf(t)-1)*7);return[0,1,2,3,4,5,6].map(i=>addD(st,i)).filter(d=>d<t&&d>=S.prof.start&&planFor(d).wid&&!S.days[d]?.pause&&S.days[d]?.m.gym?.s!=="y")}
+/* con hoy, más los entrenos pegados de antes y los que tocan después: nunca más de 3 seguidos */
+function tooManyInRow(){const t=today();let n=1;for(let i=1;i<7&&trainedOn(addD(t,-i));i++)n++;for(let i=1;i<7&&planFor(addD(t,i)).wid;i++)n++;return n>3}
+function recTarget(wid){const l=tooManyInRow()?[]:pendingGym();return l.find(d=>planFor(d).wid===wid)||l[0]||null}
+const pendingWid=()=>{const d=recTarget();return d?planFor(d).wid:null};
+function recoverCard(){const d=recTarget();if(!d)return"";return`<div class="card hl c"><h3>🔁 Te faltó el entreno del ${nice(d)}</h3><p class="sm">Si lo hacés hoy, <b>cuenta para ese día</b>.</p><button class="btn pri full big" data-a="recover">🔁 RECUPERAR ENTRENO</button></div>`}
+function routineWid(p){const log=S.logs[today()];return selW&&p.ph.seq.includes(selW)?selW:(log?.wid&&p.ph.seq.includes(log.wid)?log.wid:p.wid||pendingWid()||p.ph.seq[0])}
 function vRoutine(){
  if(training)return vTrain();
  const t=today(),base=t<S.prof.start?S.prof.start:t,p=planFor(base),wid=routineWid(p),wo=W[wid],monday=addD(base,-((dow(base)+6)%7));
  let h=topbar("🏋️ Mi rutina");
+ h+=recoverCard();
  if(t>=S.prof.start)h+=muscleWeek(Math.min(26,p.w));
  h+=`<div class="card"><h3>Mi semana (tocá un día 🏋️)</h3><div class="wk7">${[0,1,2,3,4,5,6].map(i=>{const k=addD(monday,i),q=planFor(k),inPlan=k>=S.prof.start,has=inPlan&&q.wid&&q.ph.id===p.ph.id;return `<button ${has?`data-a="selw" data-v="${q.wid}"`:"disabled"} class="${has&&q.wid===wid?"on":""}">${DN[dow(k)]}${k===base?" •":""}<span>${has?"🏋️":inPlan&&q.cardio?"🚴":"😴"}</span></button>`}).join("")}</div><p class="xs mut">🏋️ gym · 🚴 cardio · 😴 descanso · • hoy</p></div>`;
  h+=`<div class="tabs">${p.ph.seq.map(s=>`<button class="btn sml ${s===wid?"on":""}" data-a="selw" data-v="${s}">${W[s].n}</button>`).join("")}</div>`;
  h+=seg("mode",S.prof.home?"1":"0",[["0","🏢 En el gym"],["1","🏠 En casa"]]);
  h+=`<h2>${wo.n}</h2><p class="mut sm">${wo.x.length} ejercicios · ${sessionMinutes(wid,p)} minutos aprox. · tocá uno para ver cómo se hace</p><p class="sm">⏱️ <b>Un ejercicio por vez.</b> Respetá el descanso: llegar recuperado te ayuda a hacer más repeticiones y subir el peso.</p>${lowRecovery()?'<div class="card revenge sm"><b>🔋 Modo recuperación:</b> tu última revisión marcó cansancio, mal sueño, mucha hambre o dolor. Hacés 1 serie menos y no vas al límite. Con dolor, consultá antes de entrenar.</div>':""}`;
- h+=`<button class="btn pri full big" data-a="train">▶️ ENTRENAR</button>`;
+ h+=`<button class="btn pri full big" data-a="train" data-keep="1">▶️ ENTRENAR</button>`;
  h+=`<div class="exgrid" style="margin-top:12px">${wo.x.map(([ex,n,lo,hi],i)=>{const E=EX[ex],ns=setsFor(n,p.deload,p.w,W[wid].x[i][4]);return `<button class="excard" data-a="exinfo" data-ex="${ex}" data-i="${i}" data-w="${wid}">${fig(ex)}<b>${i+1}. ${E.v[defaultVar(ex)]}</b>${(()=>{const q=weightPlan(ex,defaultVar(ex),n,lo,hi,p);return q.none?"":`<div class="kgchip">${q.kg==null?"🧪 Falta probar":"🏋️ "+kgText(q.kg)+(q.assist?" ayuda":"")}</div>`})()}<div class="xs mut">${EXICON[E.m]||""} ${E.m}</div>${W[wid].x[i][5]?`<div class="xs" style="color:var(--vio);font-weight:800">🔗 Biserie ${W[wid].x[i][5]}</div>`:""}<div class="dots">${"<i></i>".repeat(ns)}</div><div class="xs"><b style="display:inline">${ns}</b> series de ${lo} a ${hi} ${E.time?"segundos":"veces"}</div></button>`}).join("")}</div>`;
  h+=`<p class="xs mut">Los dibujos muestran el movimiento en general (con máquina o en casa puede verse distinto). Mirá el video y pedile a un profe que te corrija.</p>`;
  h+=acc("fases","🗺️ Las 4 etapas de la rutina",PHASES.map(q=>`<div class="card ${q.id===p.ph.id?"hl":""}"><b>${q.id}. ${q.n}</b> ${q.id===p.ph.id?"📍":""}<p class="sm">Semanas ${q.from} a ${q.to} · ${q.days} días</p><p class="sm mut">${q.goal}</p></div>`).join(""));
@@ -698,14 +710,14 @@ function sessionMinutes(wid,p){const x=W[wid].x;return Math.round((12+x.length+x
 function vTrain(){
  const t=today(),p=planFor(t<S.prof.start?S.prof.start:t),ph=p.ph;
  const log=S.logs[t];
- const wid=selW&&ph.seq.includes(selW)?selW:(log?.wid&&ph.seq.includes(log.wid)?log.wid:p.wid||ph.seq[0]);
+ const wid=selW&&ph.seq.includes(selW)?selW:(log?.wid&&ph.seq.includes(log.wid)?log.wid:p.wid||pendingWid()||ph.seq[0]);
  const wo=W[wid];
  let h=`<button class="btn" data-a="back">⬅️ Volver a mi rutina</button><h1 style="margin-top:10px">${wo.n}</h1><p class="mut sm">Semana ${p.w} · ${p.ph.n}</p>
  <button class="btn sml" data-a="pain">🩹 Me duele algo</button>`;
  if(isTeen())h+=`<div class="card sm">👨‍🏫 Sos menor: aprendé cada ejercicio con un profe, sin probar máximos.</div>`;
  if(S.prof.home)h+=`<div class="card sm">🎒 En casa necesitás: mochila cargable, banda elástica con anclaje de puerta y una silla o escalón firme.</div>`;
  if(t<S.prof.start)h+=`<div class="card sm">Vista previa: el plan empieza el ${nice(S.prof.start)}.</div>`;
- else if(!p.wid)h+=`<div class="card sm">Hoy es día de descanso. Si te quedó un entreno pendiente de la semana, podés hacerlo hoy (no hagas más de 3 días de gym seguidos).</div>`;
+ else if(!p.wid){const d=recTarget(wid);h+=d?`<div class="card good sm"><b>🔁 Estás recuperando el entreno del ${nice(d)}.</b> Al tocar 🏁 TERMINAR cuenta para ese día.</div>`:log?.done?(log.rec?`<div class="card good sm">🔁 Hoy recuperaste el entreno del ${nice(log.rec)}.</div>`:""):pendingGym().length?`<div class="card warn sm">🛌 <b>Hoy descansá:</b> serían más de 3 días de gym seguidos.</div>`:`<div class="card sm">Hoy es día de descanso. No te quedó ningún entreno pendiente esta semana.</div>`}
  if(p.deload)h+=`<div class="card good sm"><b>🪫 Semana de descarga:</b> menos series, mismo peso o 10% menos, dejando 3-4 reps en reserva. Recuperarse también es progresar.</div>`;
  if(log&&log.wid&&log.wid!==wid&&Object.keys(log.ex||{}).length)h+=`<div class="card sm">Ya cargaste series de “${W[log.wid].n}” hoy.</div>`;
  h+=`<div class="card sm"><b>🔥 Entrada en calor (8 min):</b> 5 min de bici o caminata + 10 sentadillas sin peso, 10 círculos de brazos por lado, 10 puentes de glúteo, y 1-2 series livianas del primer ejercicio.<br><b>🎯 Esfuerzo:</b> ${effortText(p.w,p.deload)}.</div>`;
@@ -2288,7 +2300,8 @@ setdish:b=>{const{date,slot,id}=b.dataset,k=slot+"|dish";if(swapScope==="all"){S
 foodsdone:()=>{closeModal();render(true)},
 addfood:()=>{const n=$("#nf_n").value.trim(),v=["nf_p","nf_c","nf_f"].map(i=>parseFloat($("#"+i).value||0));if(!n)return toast("Poné el nombre");if(v.some(x=>!(x>=0&&x<=100))||v[0]+v[1]+v[2]>101||v[0]+v[1]+v[2]===0)return toast("Revisá los valores cada 100 g");const r=$("#nf_r").value,i={p:0,c:1,f:2}[r];if(v[i]<3)return toast("Ese alimento casi no tiene "+ROLE[r].slice(3).toLowerCase());S.myFoods.push({id:"m"+Date.now(),n,r,s:$("#nf_s").value,v,fi:Math.max(0,Math.min(80,parseFloat($("#nf_fi").value)||0))});save();myFoodsSheet();toast("Agregado ✔")},
 tab:b=>{if(b.dataset.close)closeModal();tab=b.dataset.v;training=false;stopTimer();if(tab==="proc"){mapWeek=null;mapMonth=null}render()},
-train:()=>{tab="rut";training=true;selW=null;render()},
+train:b=>{tab="rut";training=true;if(!b?.dataset?.keep)selW=null;render()},
+recover:()=>{const w=pendingWid();if(!w)return;selW=w;tab="rut";training=true;render();scrollTo(0,0)},
 back:()=>{training=false;stopTimer();render()},
 play:b=>playBody(b.dataset.v),
 exinfo:b=>exInfo(b.dataset.ex,b.dataset.i,b.dataset.w),
@@ -2366,8 +2379,8 @@ set:b=>{const{k,i,w,rest}=b.dataset,t=today();if(t<S.prof.start)return toast("El
  if(l.done)l.prs=countPRs(t);save();render(true)},
 tstop:stopTimer,tadd:()=>{tEnd+=30000},
 finish:b=>{const{w,t:tot,d}=b.dataset,t=today();if(+d<Math.ceil(+tot*.6))return modal(`<h2 style="margin-top:0">Todavía falta</h2><p>Para completar la misión hacé al menos el 60% de las series (llevás ${d}/${tot}). Lo registrado queda guardado. Si no podés seguir, marcá ✕ en Misiones y contá el motivo.</p><button class="btn pri full" data-a="close">Seguir</button>`);
- const before=snap(),l=logFor(w);l.done=true;l.prs=countPRs(t);save();stopTimer();
- if(missions(t).some(m=>m.id==="gym")){setMission(t,"gym","y")}else{const st=addD(S.prof.start,(weekOf(t)-1)*7),days=[0,1,2,3,4,5,6].map(i=>addD(st,i)),need=days.filter(d=>planFor(d).wid).length,done=days.filter(d=>S.logs[d]?.done).length;if(done<=need){rec(t).extraGym=true;save();render(true);celebrate(before)}else{save();render(true);return modal(`<div class="c"><div style="font-size:60px">🛌</div><h2>Entreno de más: no suma</h2><p>Ya hiciste los de la semana. El músculo crece cuando descansás.</p><button class="btn pri full" data-a="close">Entendido</button></div>`)}}
+ const before=snap(),tgt=recTarget(w),blocked=!tgt&&pendingGym().length>0,l=logFor(w);l.done=true;l.prs=countPRs(t);save();stopTimer();
+ if(missions(t).some(m=>m.id==="gym")){setMission(t,"gym","y")}else if(tgt){l.rec=tgt;setMission(tgt,"gym","y");S.days[tgt].m.gym.rec=t;if(save())toast("🔁 Recuperaste el entreno del "+nice(tgt));render(true)}else if(blocked){render(true);return modal(`<div class="c"><div style="font-size:60px">🛌</div><h2>Hoy tocaba descansar</h2><p>Quedó anotado, pero no recupera el día: son más de 3 días de gym seguidos.</p><button class="btn pri full" data-a="close">Entendido</button></div>`)}else{const st=addD(S.prof.start,(weekOf(t)-1)*7),days=[0,1,2,3,4,5,6].map(i=>addD(st,i)),need=days.filter(d=>planFor(d).wid).length,done=days.filter(d=>S.logs[d]?.done).length;if(done<=need){rec(t).extraGym=true;save();render(true);celebrate(before)}else{save();render(true);return modal(`<div class="c"><div style="font-size:60px">🛌</div><h2>Entreno de más: no suma</h2><p>Ya hiciste los de la semana. El músculo crece cuando descansás.</p><button class="btn pri full" data-a="close">Entendido</button></div>`)}}
  confetti(130);beep([523,659,784,1047]);toast(l.prs?`🔔 ¡Campana! Round ganado y ${l.prs} récord(s)`:"🔔 ¡Campana! Round ganado")},
 pain:()=>modal(`<h2 style="margin-top:0">🩹 Dolor: reglas</h2><p><b>🔴 Cortá y buscá atención urgente:</b> dolor en el pecho, desmayo, falta de aire fuera de lo normal, palpitaciones.</p><p><b>🟠 Cortá el ejercicio y consultá:</b> dolor punzante, en una articulación, con hinchazón, hormigueo, o que cambia cómo te movés.</p><p><b>🟢 Normal:</b> ardor del músculo durante la serie y molestia muscular en los 2-3 días siguientes.</p><ul class="sm"><li>Rodilla: acortá recorrido, usá prensa o puente.</li><li>Hombro: agarre neutro, nada de fondos ni press por encima de la cabeza hasta revisarlo.</li><li>Espalda baja: sacá el peso muerto rumano y consultá.</li></ul><button class="btn pri full" data-a="close">Entendido</button>`),
 fday:b=>{foodDay=b.dataset.v;render(true)},
