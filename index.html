@@ -1063,7 +1063,7 @@ function solve(list,rest,tgt,bounds){
 }
 const miss2=(items,tgt)=>[0,1,2].reduce((a,i)=>a+[4,1.5,1.5][i]*((items.reduce((s,t)=>s+t.f.v[i]*t.g/100,0)-tgt[i])/Math.max(10,tgt[i]))**2,0);
 function buildMeal(date,slot,tgt,force){
- if(!force){const d=dishOf(date,slot);if(d)return buildDish(d,tgt)}
+ if(!force){const own=myPlate(date,slot);if(own)return buildMine(own,tgt);const d=dishOf(date,slot);if(d)return buildDish(d,tgt)}
  const fixed=[];
  if((slot==="alm"||slot==="cen")&&!S.foodOff.verd)fixed.push({f:VEG,g:200});
  if((slot==="des"||slot==="mer")&&!S.foodOff.fruta)fixed.push({f:FRU,g:130});
@@ -1135,7 +1135,7 @@ function mealNames(date){
 }
 const drink=slot=>slot==="des"||slot==="mer"?'<p class="xs mut">☕ Con café o mate cocido sin azúcar, si querés.</p>':slot==="alm"||slot==="cen"?'<p class="xs mut">🍎 Si te quedás con hambre: más verdura.</p>':"";
 const canMark=(date)=>S.prof&&date>=S.prof.start&&(date===today()||date===addD(today(),-1))&&date<=addD(S.prof.start,181)&&newMeals(date)&&!S.days[date]?.pause;
-const mealBody=m=>`<h3 style="margin:8px 0 2px;font-size:19px">${esc(m.dish?m.dish.n:"Plato armado")}</h3>${foodList(m.items)}${m.dish?`<p class="sm">👨‍🍳 ${esc(m.dish.how)}</p>`:""}${drink(m.slot)}`;
+const mealBody=m=>`<h3 style="margin:8px 0 2px;font-size:19px">${esc(m.dish?m.dish.n:"Plato armado")}</h3>${foodList(m.items)}${m.dish?.how?`<p class="sm">👨‍🍳 ${esc(m.dish.how)}</p>`:""}${m.dish?.mine?verdictBox(m.total,m.tgt):""}${drink(m.slot)}`;
 function seeMeal(date,slot){
  if(numbersOff()||!dayTargets()){const m=getMeal(date,slot);return modal(`<h2 style="margin-top:0">${MEALEMO[slot]} ${MEALNAME[slot]}</h2><h3>${esc(m.n)}</h3><p>${esc(m.d||"")}</p><button class="btn pri full" data-a="close">Cerrar</button>`)}
  const m=buildDay(date).meals.find(x=>x.slot===slot),done=S.days[date]?.m["m_"+slot]?.s==="y";
@@ -1151,7 +1151,7 @@ function gramView(){
  if(!S.ficha)h+=`<div class="card warn sm">Completá la ficha: sin ella estas cantidades son provisorias.<br><button class="btn sml" data-a="real" data-v="ficha">Completar ficha</button></div>`;
  h+=`<div class="tabs">${days.map(k=>`<button class="btn sml ${k===d?"on":""}" data-a="fday" data-v="${k}">${k===t?"Hoy":k===addD(t,1)?"Mañana":nice(k)}</button>`).join("")}</div>`;
  h+=`<div class="card hl c"><b style="font-size:19px">${D.meals.length} comidas. Un plato en cada una.</b>${canMark(d)?`<div class="bar good" style="margin:9px 0"><i style="width:${done/D.meals.length*100}%"></i></div><span class="sm">Comiste <b>${done} de ${D.meals.length}</b></span>`:`<p class="sm mut" style="margin:6px 0 0">${d>t?"Mirá qué vas a comer y prepará las compras.":""}</p>`}</div>`;
- h+=D.meals.map(m=>{const st=S.days[d]?.m["m_"+m.slot]?.s,tag=mealTag(m.slot,train);return `<div class="card meal ${st==="y"?"done":""}"><div class="row"><div style="font-size:30px">${MEALEMO[m.slot]}</div><div class="grow"><b style="font-size:18px">${MEALNAME[m.slot]}</b><div class="xs mut">${mealTime(m.slot,train)} h${tag?" · "+tag:""}</div></div>${st==="y"?'<span style="font-size:28px">✅</span>':""}</div>${mealBody(m)}${canMark(d)?`<button class="btn ${st==="y"?"":"ok"} full big" data-a="atemeal" data-k="${d}" data-slot="${m.slot}">${st==="y"?"↩️ Desmarcar":"✅ LA COMÍ"}</button>`:""}<button class="btn full" style="margin-top:8px" data-a="dishes" data-date="${d}" data-slot="${m.slot}">🔄 OTRA OPCIÓN</button></div>`}).join("");
+ h+=D.meals.map(m=>{const st=S.days[d]?.m["m_"+m.slot]?.s,tag=mealTag(m.slot,train);return `<div class="card meal ${st==="y"?"done":""}"><div class="row"><div style="font-size:30px">${MEALEMO[m.slot]}</div><div class="grow"><b style="font-size:18px">${MEALNAME[m.slot]}</b><div class="xs mut">${mealTime(m.slot,train)} h${tag?" · "+tag:""}</div></div>${st==="y"?'<span style="font-size:28px">✅</span>':""}</div>${mealBody(m)}${canMark(d)?`<button class="btn ${st==="y"?"":"ok"} full big" data-a="atemeal" data-k="${d}" data-slot="${m.slot}">${st==="y"?"↩️ Desmarcar":"✅ LA COMÍ"}</button>`:""}<button class="btn full" style="margin-top:8px" data-a="dishes" data-date="${d}" data-slot="${m.slot}">🔄 CAMBIAR / ARMAR MI PLATO</button></div>`}).join("");
  if(p.free)h+=`<div class="card good"><b>🍕 Hoy podés cambiar UNA comida por la que quieras:</b> un plato y un postre.</div>`;
  h+=acc("medir","🤚 Cómo medir sin balanza",`<div class="food"><i>🫲</i><div><b>1 palma de carne o pollo</b><small>el tamaño y grosor de tu palma, sin dedos: unos 100 g cocidos</small></div></div><div class="food"><i>☕</i><div><b>1 taza</b><small>taza de té grande, unos 250 ml</small></div></div><div class="food"><i>🥄</i><div><b>1 cucharada</b><small>cuchara sopera</small></div></div><div class="food"><i>🥜</i><div><b>1 puñado</b><small>lo que entra en la mano cerrada</small></div></div><p class="xs mut">Es aproximado. La primera semana conviene pesar la comida para aprender cuánto es.</p>`);
  h+=acc("numeros","🔢 Números y ajustes (para quien ayuda)",`<div class="card"><div class="row"><h3 class="grow" style="margin:0">🎯 Meta del día</h3><button class="btn sml pri" data-a="editmacros">✏️ Editar</button></div><div class="stats"><div class="stat"><b>${D.T.p}g</b><span>proteína</span></div><div class="stat"><b>${D.T.c}g</b><span>carbos</span></div><div class="stat"><b>${D.T.f}g</b><span>grasa</span></div><div class="stat"><b>${chk.k}</b><span>kcal</span></div></div><p class="xs mut">${S.macros?"✏️ Meta puesta a mano.":"Meta calculada con sus datos."} Es un punto de partida: se corrige en las revisiones.</p>${[...chk.stop,...chk.warn].map(x=>`<p class="sm" style="color:#a3152d">⚠️ ${x}</p>`).join("")}</div>
@@ -1264,7 +1264,79 @@ const fits=m=>Math.abs(kc(m.total)-kc(m.tgt))/kc(m.tgt)<=.12&&Math.abs(m.total[0
 function dishPicker(date,slot){
  const base=buildDay(date).meals.find(m=>m.slot===slot),cur=base.dish;
  const rows=dishList(slot).map(d=>{const m=buildDish(d,base.tgt);return{d,m,ok:fits(m)}}).sort((a,b)=>b.ok-a.ok);
- modal(`<h2 style="margin-top:0">🔄 Elegí tu ${MEALNAME[slot].toLowerCase()}</h2><p class="sm">Tocá un plato. Las cantidades se calculan solas. ⭐ = el que mejor te sirve.</p><div class="seg"><button data-a="sscope" data-v="day" class="${swapScope==="day"?"on":""}">Solo ${nice(date)}</button><button data-a="sscope" data-v="all" class="${swapScope==="all"?"on":""}">Todos los días</button></div>${rows.map(({d,m,ok})=>`<button class="foodrow ${cur?.id===d.id?"sel":""}" data-a="setdish" data-date="${date}" data-slot="${slot}" data-id="${d.id}"><span class="grow"><b>${d.n}</b><small>${m.items.filter(x=>x.g>0).map(x=>esc(homeQty(x.f,x.g)[1])).join(" · ")}</small></span><span class="qty">${ok?"⭐":""}</span></button>`).join("")||'<p class="sm mut">Con lo que destildaste no queda ningún plato.</p>'}<button class="btn full" data-a="dishauto" data-date="${date}" data-slot="${slot}">↩️ Dejar que la app elija</button><p><button class="btn full" data-a="close">Cancelar</button></p>`);
+ modal(`<h2 style="margin-top:0">🔄 Elegí tu ${MEALNAME[slot].toLowerCase()}</h2><button class="btn pri full big" data-a="mineopen" data-date="${date}" data-slot="${slot}">✍️ ARMAR MI PLATO</button><p class="sm">O tocá uno de estos: las cantidades se calculan solas. ⭐ = el que mejor te sirve.</p><div class="seg"><button data-a="sscope" data-v="day" class="${swapScope==="day"?"on":""}">Solo ${nice(date)}</button><button data-a="sscope" data-v="all" class="${swapScope==="all"?"on":""}">Todos los días</button></div>${rows.map(({d,m,ok})=>`<button class="foodrow ${cur?.id===d.id?"sel":""}" data-a="setdish" data-date="${date}" data-slot="${slot}" data-id="${d.id}"><span class="grow"><b>${d.n}</b><small>${m.items.filter(x=>x.g>0).map(x=>esc(homeQty(x.f,x.g)[1])).join(" · ")}</small></span><span class="qty">${ok?"⭐":""}</span></button>`).join("")||'<p class="sm mut">Con lo que destildaste no queda ningún plato.</p>'}<button class="btn full" data-a="dishauto" data-date="${date}" data-slot="${slot}">↩️ Dejar que la app elija</button><p><button class="btn full" data-a="close">Cancelar</button></p>`);
+}
+
+/* ============ ARMAR MI PLATO ============ */
+function myPlate(date,slot){
+ if(S.pick[date+"|"+slot+"|dish"]!=="mine")return null;
+ try{const a=JSON.parse(S.pick[date+"|"+slot+"|mine"]).filter(([id,g])=>ing(id)||allFoods().some(f=>f.id===id));return a.length?a:null}catch(e){return null}
+}
+const anyFood=id=>ing(id)||allFoods().find(f=>f.id===id);
+function buildMine(list,tgt){
+ const items=list.map(([id,g])=>({f:anyFood(id),g,r:"d"})),total=[0,1,2].map(i=>items.reduce((a,t)=>a+t.f.v[i]*t.g/100,0));
+ return{items,total,tgt,missing:[],dish:{id:"mine",n:"Mi plato",how:"",mine:true}};
+}
+/* [gramos que suma cada toque, gramos del primer toque] */
+const PORTSTEP={huevo:[55,55],claras:[33,66],pollo:[50,100],carne:[50,100],cerdo:[50,100],muslo:[50,100],picada:[50,100],mila:[50,100],merluza:[50,100],atun:[40,80],jamon:[30,60],papa:[75,150],batata:[75,150],fideos:[70,140],arroz:[80,160],polenta:[100,200],lentejas:[75,150],garbanzos:[75,150],avena:[10,30],yogpro:[95,190],yognat:[95,190],leche:[100,200],oliva:[6.5,6.5],nueces:[12.5,12.5],mani:[12.5,12.5],almendras:[12.5,12.5],palta:[35,70],banana:[60,120],verd:[200,200],fruta:[130,130]};
+const portionOf=f=>PORTSTEP[f.id]||(f.u?[f.u[0],f.u[0]]:f.r==="f"?[10,10]:[50,100]);
+function verdict(total,tgt){
+ const k=kc(total),goal=kc(tgt),r=k/goal,pr=total[0]/Math.max(1,tgt[0]),fatty=total[2]>Math.max(tgt[2]*1.5,tgt[2]+10);
+ const level=r>=.82&&r<=1.18&&pr>=.8&&!fatty?0:r>=.7&&r<=1.3&&pr>=.6?1:2;
+ const why=[];
+ if(pr<.8)why.push("le falta proteína");
+ if(r<.82)why.push("es poca comida");
+ if(r>1.18)why.push("es mucha comida");
+ if(fatty)why.push("tiene mucha grasa");
+ return{level,why,k,goal,r,pr,fatty};
+}
+function verdictBox(total,tgt){
+ const v=verdict(total,tgt),T=[["✅","¡Está bien!","#0d6e43","#e7f8ef"],["🟡","Casi. Se puede mejorar","#8a5a00","#fff6dc"],["🔴","Así no conviene","#a3152d","#fdeaee"]][v.level];
+ const why=v.why.join(" y ");
+ return `<div style="background:${T[3]};color:${T[2]};border-radius:14px;padding:11px 13px;margin:10px 0"><b style="font-size:18px">${T[0]} ${T[1]}</b>${why?`<div>Porque ${why}.</div>`:"<div>Reemplaza bien a esta comida.</div>"}</div>`;
+}
+/* hasta dos arreglos concretos, de un toque */
+function mineFixes(list,tgt){
+ const m=buildMine(list,tgt),v=verdict(m.total,tgt),out=[];
+ if(!list.length||v.level===0)return out;
+ const on=id=>{const f=anyFood(id);return f&&(id==="verd"?!S.foodOff.verd:id==="fruta"?!S.foodOff.fruta:foodOn(f))};
+ let tot=[...m.total];
+ const add=(id,g)=>{const f=anyFood(id);out.push({id,g,text:"➕ Sumar "+homeQty(f,g)[1].toLowerCase()});tot=tot.map((t,i)=>t+f.v[i]*g/100)};
+ if(v.pr<.8){const lack=tgt[0]*.95-tot[0],id=["claras","yogpro","pollo","huevo","leche"].filter(i=>on(i)&&(i!=="pollo"||tgt[0]>30))[0];
+  if(id){const f=anyFood(id),st=portionOf(f)[0],max={claras:198,yogpro:380,pollo:200,huevo:110,leche:400}[id];add(id,Math.min(max,Math.max(1,Math.round(lack/(f.v[0]/100)/st))*st))}}
+ if(kc(tot)<kc(tgt)*.82){const lack=kc(tgt)*.95-kc(tot),id=["fruta","avena","papa","fideos"].filter(i=>on(i)&&!list.some(x=>x[0]===i)&&(i!=="fideos"&&i!=="papa"||tgt[0]>0))[0]||(on("papa")?"papa":null);
+  if(id){const f=anyFood(id),st=portionOf(f)[0],n=id==="fruta"?1:Math.max(1,Math.round(lack/(kc(f.v)/100)/st));add(id,Math.min(id==="avena"?60:id==="fruta"?130:300,n*st))}}
+ if(v.r>1.18||v.fatty){const big=[...list].sort((a,b)=>{const w=x=>{const f=anyFood(x[0]);return(v.fatty?f.v[2]*9:kc(f.v))*x[1]};return w(b)-w(a)})[0];
+  if(big){const f=anyFood(big[0]),st=portionOf(f)[0];out.push({id:big[0],g:-st,text:"➖ Sacar un poco: "+f.n.split(" (")[0].toLowerCase()})}}
+ return out.slice(0,2);
+}
+let mine=null;
+function minePaint(){
+ const o=$("#mine_out");if(!o)return;
+ const list=Object.entries(mine.items);
+ if(!list.length){o.innerHTML='<p class="c mut">👆 Tocá lo que va a comer.</p>';return}
+ const m=buildMine(list,mine.tgt);
+ o.innerHTML=m.items.map(it=>{const[e,t,sub]=homeQty(it.f,it.g);return `<div class="food"><i>${e}</i><div class="grow"><b>${esc(t)}</b>${sub?`<small>${esc(sub)}</small>`:""}</div><button class="btn sml" data-a="minechg" data-id="${esc(it.f.id)}" data-n="-1" aria-label="Menos">−</button><button class="btn sml" data-a="minechg" data-id="${esc(it.f.id)}" data-n="1" aria-label="Más">+</button></div>`}).join("")+verdictBox(m.total,mine.tgt)+mineFixes(list,mine.tgt).map(x=>`<button class="btn full" style="margin:4px 0" data-a="minefix" data-id="${esc(x.id)}" data-g="${x.g}">${esc(x.text)}</button>`).join("")+`<p class="xs mut">Tu plato: ${kc(m.total)} kcal y ${Math.round(m.total[0])} g de proteína. Para esta comida: cerca de ${kc(mine.tgt)} kcal y ${Math.round(mine.tgt[0])} g.</p><button class="btn ok full big" data-a="minesave">💾 USAR MI PLATO</button>`;
+}
+function mineOpen(date,slot){
+ const base=buildDay(date).meals.find(m=>m.slot===slot),cur=myPlate(date,slot);
+ mine={date,slot,tgt:base.tgt,items:Object.fromEntries(cur||[])};
+ const all=[...allFoods(),VEG,FRU],isOn=f=>f===VEG?!S.foodOff.verd:f===FRU?!S.foodOff.fruta:foodOn(f);
+ const short=f=>f===VEG?"Verduras":f===FRU?"Fruta":({pollo:"Pechuga",carne:"Carne magra",cerdo:"Cerdo",huevo:"Huevo",claras:"Claras",yogpro:"Yogur proteico",yognat:"Yogur común",leche:"Leche",papa:"Papa",fideos:"Fideos",avena:"Avena",oliva:"Aceite",mani:"Maní"})[f.id]||f.n.split(" (")[0];
+ const chip=f=>`<button class="btn sml" data-a="mineadd" data-id="${esc(f.id)}">${homeQty(f,portionOf(f)[1])[0]} ${esc(short(f))}</button>`;
+ modal(`<h2 style="margin-top:0">✍️ Mi ${MEALNAME[slot].toLowerCase()}</h2><p class="sm">1) Tocá cada alimento. 2) Ajustá con − y +.</p><div class="row wrap">${all.filter(isOn).map(chip).join("")}</div><details><summary class="sm">Más alimentos</summary><div class="row wrap">${all.filter(f=>!isOn(f)).map(chip).join("")}</div></details><div id="mine_out" style="margin-top:10px"></div><p><button class="btn full" data-a="close">Cancelar</button></p>`);
+ minePaint();
+}
+function mineChange(id,delta){
+ const f=anyFood(id);if(!f||!mine)return;
+ const have=mine.items[id]||0,g=Math.round((have+delta)*10)/10;
+ if(g<portionOf(f)[0]*.9)delete mine.items[id];else mine.items[id]=Math.min(g,1000);
+ minePaint();
+}
+function mineSave(){
+ const{date,slot,items}=mine;if(!Object.keys(items).length)return;
+ S.pick[date+"|"+slot+"|dish"]="mine";S.pick[date+"|"+slot+"|mine"]=JSON.stringify(Object.entries(items));
+ const ok=save();closeModal();render(true);if(ok)toast("Plato guardado ✔");
 }
 
 /* ============ PROCESO: semana, mes, año ============ */
@@ -2230,8 +2302,13 @@ month:b=>{mapMonth=+b.dataset.v;render(true)},
 gomonth:b=>{mapMonth=+b.dataset.v;procTab="mes";render()},
 dview:b=>{dietView=b.dataset.v;render()},
 seemeal:b=>seeMeal(b.dataset.k,b.dataset.slot),
+mineopen:b=>mineOpen(b.dataset.date,b.dataset.slot),
+mineadd:b=>{const f=anyFood(b.dataset.id),st=portionOf(f);mineChange(f.id,mine.items[f.id]?st[0]:st[1])},
+minechg:b=>mineChange(b.dataset.id,portionOf(anyFood(b.dataset.id))[0]*+b.dataset.n),
+minefix:b=>mineChange(b.dataset.id,+b.dataset.g),
+minesave:()=>mineSave(),
 atemeal:b=>{const{k,slot}=b.dataset,id="m_"+slot;if(!canMark(k))return;closeModal();setMission(k,id,S.days[k]?.m[id]?.s==="y"?null:"y")},
-dishauto:b=>{const{date,slot}=b.dataset;delete S.pick[date+"|"+slot+"|dish"];delete S.pick["all|"+slot+"|dish"];save();closeModal();render(true);toast("Listo ✔")},
+dishauto:b=>{const{date,slot}=b.dataset;delete S.pick[date+"|"+slot+"|dish"];delete S.pick[date+"|"+slot+"|mine"];delete S.pick["all|"+slot+"|dish"];save();closeModal();render(true);toast("Listo ✔")},
 editmeal:b=>{editScope="day";mealPicker(b.dataset.date,b.dataset.slot)},
 scope:b=>{editScope=b.dataset.v;[...b.parentElement.children].forEach(x=>x.classList.toggle("on",x===b))},
 pickmeal:b=>{const{date,slot,ref}=b.dataset;setMeal(date,slot,JSON.parse(ref));save();closeModal();render(true);toast("Dieta guardada ✔")},
